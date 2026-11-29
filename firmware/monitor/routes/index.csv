@@ -6,10 +6,10 @@ id,kind,osm_relation,name,km,points
 5,hiking,4198163,Caledonia Waterfall Trail,2.97,195
 6,hiking,4200191,Atalanti Trail,13.22,686
 7,hiking,14460620,Cedar Valley Trail,2.96,123
-8,hiking,13958785,Avakas Gorge Trail,4.20,208
+8,hiking,13958785,Avakas Gorge Trail,4.2,208
 9,hiking,14428718,Cape Aspro,7.51,380
 10,hiking,4203272,Smigies Nature Trail,5.87,282
-11,hiking,14438609,Madari Circular Trail,12.40,793
+11,hiking,14438609,Madari Circular Trail,12.4,793
 12,hiking,9171501,Venetian Bridges Trail,19.59,715
 13,hiking,15088205,Stavrovouni Nature Trail,5.02,322
 14,hiking,15082158,Mantra tou Kampiou Circuit,4.68,263
@@ -17,3 +17,4 @@ id,kind,osm_relation,name,km,points
 16,hiking,14423764,Lara Beach,6.49,220
 17,hiking,15763789,Governors Beach Hike,14.06,494
 18,hiking,15088754,Athalassa Park Trail,10.45,443
+19,hiking ,,Test loop,0.64,66
