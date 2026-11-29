@@ -122,13 +122,18 @@ function draw(){
  function X(o){return 10+(o-o0)*k*sc}function Y(a){return c.height-10-(a-a0)*sc}
  x.strokeStyle='#4da3ff';x.lineWidth=3;x.beginPath();
  pts.forEach((p,i)=>{i?x.lineTo(X(p[1]),Y(p[0])):x.moveTo(X(p[1]),Y(p[0]))});x.stroke();
- if(S&&S.fix){x.fillStyle='#d33';x.beginPath();x.arc(X(S.lon),Y(S.lat),6,0,7);x.fill()}
+ if(S&&S.fix){var px=X(S.lon),py=Y(S.lat);x.fillStyle='#d33';x.beginPath();
+  if(S.hdg>=0){var a=S.hdg*Math.PI/180;
+   x.moveTo(px+12*Math.sin(a),py-12*Math.cos(a));x.lineTo(px+8*Math.sin(a+2.5),py-8*Math.cos(a+2.5));x.lineTo(px+8*Math.sin(a-2.5),py-8*Math.cos(a-2.5));x.closePath()}
+  else x.arc(px,py,6,0,7);
+  x.fill()}
+ x.fillStyle='#888';x.font='12px sans-serif';x.fillText('N \u2191',c.width-30,14)
 }
 function poll(){
  fetch('/status').then(r=>r.json()).then(s=>{
   S=s;
   $('st').textContent=s.state+(s.fallcand?' (checking)':'');
-  var t='GPS: '+(s.fix?('fix, '+s.spd.toFixed(1)+' m/s'):'no fix')+' | classifier p='+s.p.toFixed(2);
+  var t='GPS: '+(s.fix?('fix, '+s.spd.toFixed(1)+' m/s'+(s.hdg>=0?(', heading '+s.hdg+'\u00b0'):'')):'no fix')+' | classifier p='+s.p.toFixed(2);
   if(s.trip){t+='<br>Active '+fmt(s.elapsed)+(s.est?(' of about '+fmt(s.est)):'');
    if(s.total>0)t+='<br>Route '+s.route+': '+(s.along|0)+' / '+(s.total|0)+' m'+(s.dist>=0?(', '+(s.dist|0)+' m from line'):'')+(s.off?' <b>OFF ROUTE</b>':'')}
   if(s.falllast&&s.falllast!='none')t+='<br>Last fall flag: '+s.falllast;

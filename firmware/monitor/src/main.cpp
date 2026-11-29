@@ -64,6 +64,7 @@ static volatile bool bootCancel = false;
 static const char *fallLast = "none";   // what happened to the last fall flag, shown in /status
 static int activeRouteId = 0;
 static float lastDist = -1, lastAlong = 0;
+static float lastHeading = -1;           // GPS course in degrees (0 = north), kept from the last time the user was moving; < 0 = unknown
 static std::vector<uint8_t> upBuf;
 static String upResult = "{\"ok\":false,\"err\":\"no file\"}";
 
@@ -252,6 +253,7 @@ static void handleStatus()
     s += ",\"grace\":" + String(safety.graceLeft(now)) + ",\"break\":" + String(safety.breakLeft(now)) + ",\"od\":" + String(safety.overdueLeft(now));
     s += ",\"ap\":\""; s += cfg.ap_always_on ? "always on" : "by rules"; s += "\"";
     s += ",\"travel\":" + String(apTravelUntil > now ? apTravelUntil - now : 0);
+    s += ",\"hdg\":" + String(lastHeading, 0);
     s += ",\"cfg\":{\"still\":" + String(cfg.still_after_s) + ",\"grace\":" + String(cfg.grace_s) + ",\"corridor\":" + String(cfg.corridor_m, 0) + "}";
     Alert a;
     if (alerts.latest(a) && a.type != A_OVERDUE_PROMPT) {
@@ -412,7 +414,16 @@ static void drawMap(bool fix)
         if ((x1 < -10 && x2 < -10) || (x1 > 138 && x2 > 138) || (y1 < -10 && y2 < -10) || (y1 > 74 && y2 > 74)) continue;
         disp->drawLine(x1, y1, x2, y2);
     }
-    disp->drawDisc(64, 28, 3);
+    if (lastHeading >= 0) {
+        // triangle pointing the way the user is moving (spec 7.1); the map is north-up
+        float h = lastHeading * 0.017453293f;
+        int x0 = 64 + (int)lroundf(8 * sinf(h)), y0 = 28 - (int)lroundf(8 * cosf(h));
+        int x1 = 64 + (int)lroundf(6 * sinf(h + 2.5f)), y1 = 28 - (int)lroundf(6 * cosf(h + 2.5f));
+        int x2 = 64 + (int)lroundf(6 * sinf(h - 2.5f)), y2 = 28 - (int)lroundf(6 * cosf(h - 2.5f));
+        disp->drawTriangle(x0, y0, x1, y1, x2, y2);
+    } else {
+        disp->drawDisc(64, 28, 3);
+    }
 }
 
 static void drawDisplay()
@@ -534,6 +545,8 @@ static void onSecond()
     }
     lastProb = p;
     bool fix = gps.location.isValid() && gps.location.age() < 3000;
+    // GPS course is only meaningful while moving (about walking pace or faster); otherwise keep the last good one
+    if (fix && gps.course.isValid() && gps.speed.isValid() && gps.speed.mps() >= 1.0f) lastHeading = (float)gps.course.deg();
     bool flag = fallDet.update(p, stillForFall, cfg.prob_threshold, cfg.fall_still_s);
     if (flag && !fallCountdown) {
         fallCountdown = true;
