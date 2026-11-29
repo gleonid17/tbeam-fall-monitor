@@ -51,7 +51,6 @@ static WebServer server(80);
 static Preferences prefs;
 
 static bool apOn = false;
-static bool apOffByUser = false;
 static uint32_t apTravelUntil = 0;       // travelling to the trailhead: Wi-Fi is kept off until this time (s since boot), or until BOOT is pressed
 static bool firstConnection = false;     // flag stored in flash: has a phone ever connected?
 static bool resetDone = false;
@@ -161,7 +160,6 @@ static void startTrip(int id, uint8_t mode)
         est = estimateDuration(mode, route.total_m, route.gain_m, trips, cfg.min_trips);
     }
     safety.startTrip(nowS(), mode, est, route.loaded() ? route.total_m : 0, route.loaded() ? route.gain_m : 0);
-    apOffByUser = false;
     apTravelUntil = 0;
     saveCheckpoint();
 }
@@ -372,11 +370,6 @@ static void setupServer()
         bootCancel = false;
         sendJson("{\"ok\":true}");
     });
-    server.on("/ap/off", []() {
-        if (cfg.ap_always_on) { sendJson("{\"ok\":false,\"err\":\"Wi-Fi is set to always on\"}"); return; }
-        apOffByUser = true;
-        sendJson("{\"ok\":true}");
-    });
     server.on("/reset", []() {
         if (safety.tripActive()) { sendJson("{\"ok\":false,\"err\":\"trip active\"}"); return; }
         prefs.putBool("conn", false);
@@ -487,6 +480,16 @@ static void drawDisplay()
             drawMap(fix);
             snprintf(l, sizeof l, "%dm%s", (int)lastDist, safety.offRoute() ? " OFF ROUTE" : "");
             disp->drawStr(0, 8, l);
+        } else if (st == State::MOVING && route.loaded()) {
+            disp->setFont(u8g2_font_8x13B_tf);
+            disp->drawStr(0, 14, "LOADING");
+            disp->setFont(u8g2_font_6x10_tf);
+            snprintf(l, sizeof l, "%.20s", route.name);
+            disp->drawStr(0, 28, l);
+            snprintf(l, sizeof l, "%.1f km", route.total_m / 1000.0f);
+            disp->drawStr(0, 40, l);
+            snprintf(l, sizeof l, "GPS: %d sats, waiting", gps.satellites.isValid() ? (int)gps.satellites.value() : 0);
+            disp->drawStr(0, 54, l);
         } else if (st == State::MOVING) {
             disp->setFont(u8g2_font_8x13B_tf);
             disp->drawStr(0, 14, "MONITORING");
@@ -598,9 +601,7 @@ static void onSecond()
     if (safety.tripActive() && now - lastCk >= 60) { lastCk = now; saveCheckpoint(); }
 
     // access point
-    bool priority = safety.state() != State::MOVING || alerts.hasUnsent() || fallCountdown;
-    if (priority) apOffByUser = false;
-    bool want = (safety.apWanted(now) || fallCountdown) && !(apOffByUser && !priority);
+    bool want = safety.apWanted(now) || fallCountdown;
     if (apTravelUntil) {
         if (bootCancel && !fallCountdown) { apTravelUntil = 0; bootCancel = false; }   // BOOT brings Wi-Fi back
         else if (now >= apTravelUntil) apTravelUntil = 0;

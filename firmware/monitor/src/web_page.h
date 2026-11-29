@@ -68,7 +68,6 @@ canvas{width:100%;background:#151517;border:1px solid #444}
  <b>Setup</b><br>
  <button onclick="post('/config?still=15&grace=10&fallstill=4&offroute=10&answer=30&cooldown=20')">Demo timers</button>
  <button onclick="post('/config?still=120&grace=30&fallstill=5&offroute=30&answer=300&cooldown=60')">Field timers</button><br>
- <button onclick="post('/ap/off')">Wi-Fi off</button>
  <button onclick="if(confirm('Reset first-connection flag?'))post('/reset')">Reset</button>
  <div><small id="cfg"></small></div>
 </div>
