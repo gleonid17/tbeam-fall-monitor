@@ -1,4 +1,4 @@
-# SMS alert on the Pixel 7 with Tasker (demo setup)
+# SMS alert on the phone with Tasker (demo setup)
 
 The board runs the Wi-Fi network `FallMonitor` (password `fall12345`). Tasker on the phone asks the board every few seconds whether there is an alert, and sends an SMS when there is.
 
@@ -18,5 +18,5 @@ The board runs the Wi-Fi network `FallMonitor` (password `fall12345`). Tasker on
 ## Things that go wrong
 - Android drops Wi-Fi without internet. Switch off "Switch to mobile data automatically" for that network, and keep mobile data on for the SMS.
 - Tasker needs permission for SMS and unrestricted battery use.
-- `ap_always_on` is true in the demo config so the phone can always poll. In the field the board uses BLE and an app (described in the report; not built).
+- `ap_always_on` is true in the demo config so the phone can always poll.
 - Test first with a browser on the phone: open the URL, then trigger a test alert from the web page.

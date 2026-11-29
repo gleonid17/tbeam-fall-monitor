@@ -22,11 +22,12 @@ The board starts a WPA2 Wi-Fi network: `FallMonitor`, password `fall12345`. Open
 - **Trip:** pick a route and Hiking or Bike, then Start. The route list has a search box that filters by name or number (accents ignored). Any route can be started in either mode; the mode only changes the duration estimate for the overdue check.
 - **Navigate to start:** with a route selected, a button opens Google Maps to the first point of the route (Drive, Walk, Bike or Transit) and turns the board's Wi-Fi off for 45 minutes so the phone can use its own connection. BOOT brings the Wi-Fi back. An alert or a fall countdown also switches it on. Do not use this once a trip has started, because the phone cannot receive alerts while the Wi-Fi is off.
 - **Map:** the route as a blue line and your position as a red arrow (north-up). The arrow points the way you are moving, from GPS course; it shows only once you have moved at 1 m/s or more, and keeps the last direction when you stop. Before that it is a dot. The map is drawn only while a trip with a route is active.
-- **Cards that appear when needed:** stationary prompt with break buttons, break, overdue prompt, fall countdown with a cancel button.
-- **Setup:** upload a `.rte` route file, Demo timers and Field timers, Wi-Fi off, Reset (clears the first-connection flag; refused during a trip).
+- **Cards that appear when needed:** break buttons (5, 15 or 30 min) while moving, the stationary prompt with the same buttons, the break card with End break, the overdue prompt, and the fall countdown with a cancel button. A break pauses the stationary timer and the overdue clock.
+- **Log:** buttons that mark the log during a test (staged fall, walking, still, left route, back), links to download the two log files, and Clear logs. See Logging below.
+- **Setup:** upload a `.rte` route file, Reset (clears the first-connection flag; refused during a trip).
 
 ## OLED
-First-use instructions, `NO ROUTE` or `READY`, `MONITORING` with the GPS state, the route map with a heading triangle (monitoring, with a route and a fix), `STATIONARY` with the grace time, `OVERDUE`, `FALL? / PRESS BOOT TO CANCEL / alert in N s`, `FALL / ALERT SENT`, and `Reset done`. The bottom line shows the last probability, the alert count and `wifi-off` when the Wi-Fi is off.
+First-use instructions, `NO ROUTE` or `READY`, `MONITORING` with the GPS state (no route), `LOADING` with the route name, length and satellite count while waiting for a GPS fix, the route map with a heading triangle (monitoring, with a route and a fix), `STATIONARY` with the grace time, `OVERDUE`, `FALL? / PRESS BOOT TO CANCEL / alert in N s`, `FALL / ALERT SENT`, and `Reset done`. The bottom line shows the last probability, the alert count and `wifi-off` when the Wi-Fi is off.
 
 ## Fall confirmation
 1. The network gives a probability of at least `prob_threshold` (0.6).
@@ -60,7 +61,7 @@ Join the board's Wi-Fi first, then this sends every `.rte` file in the folder. T
 A route built from an OpenStreetMap relation can have gaps between its ways. A gap that is bridged by a straight line makes the distance-from-route figure wrong along that stretch.
 
 ## Settings
-Defaults are in `src/core/config.h`. They can be changed at run time with `/config`, for example `/config?fallcd=10` shortens the countdown for a test. Parameters: `still`, `grace`, `fallstill`, `offroute`, `answer`, `cooldown`, `corridor`, `fallcd`, `thr`, and `ap` (`field` to use the Wi-Fi rules). The Demo timers button sets short timers for a presentation.
+All values are in `src/core/config.h` and are fixed in the firmware. Change a value there and rebuild.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -89,12 +90,21 @@ Defaults are in `src/core/config.h`. They can be changed at run time with `/conf
 | `POST /overdue/answer?ok=1` or `?help=1` | answer the overdue prompt |
 | `POST /fall/cancel` | cancel a fall countdown (same as BOOT) |
 | `POST /ap/travel?min=N` | Wi-Fi off for N minutes (5 to 180) |
-| `POST /ap/off` | Wi-Fi off by the field rules (refused while `ap_always_on` is true) |
 | `POST /reset` | clear the first-connection flag; refused during a trip |
-| `/config?...` | change settings (above) |
+| `GET /log.csv`, `GET /events.csv` | download the logs |
+| `POST /log/clear` | delete both logs |
+| `POST /mark?n=TEXT` | write a mark into the events log |
+
+## Logging
+The board writes two files to flash and prints the same rows on the serial port.
+- `/log.csv`: one row per second while a trip is active (the serial port prints the rows all the time): `t_s` (seconds since boot), `gps_utc`, `state`, `p` (fall probability), `invoke_us` (time of the classifier call), `age_us` (newest IMU sample to probability ready, including the feature calculation), the 13 features `f0` to `f12` as given to the network, `fix`, `sats`, `lat`, `lon`, `speed_mps`, `dist_m` (distance from the route line, -1 if none), `along_m`, `fall_countdown`.
+- `/events.csv`: `t_s`, `gps_utc`, event. Events are boot, trip start and stop (and whether the trip was stored as completed), state changes, the classifier going above the threshold, fall flag, cancel, drop and alert sent, off route and back on route, alerts, and the marks from the page.
+Both files are appended across boots; `t_s` restarts at 0 after each boot and the `boot` event separates the sessions. Logging stops when `/log.csv` reaches 3 MB (about 4 hours at one row per second, about 190 bytes a row). The page shows the size. Download the files from the page while joined to the board's Wi-Fi.
+
+With the features and probabilities in the log, the network can be re-run on a PC on the same 13 inputs and compared with the board's `p`, which gives the board versus laptop check and `invoke_us` and `age_us` statistics.
 
 ## Files on the board
-`/r/<id>.rte` routes, `/trips.csv` finished trips (used to fit the duration estimate after 3 trips), `/trip_active.txt` the checkpoint of an unfinished trip, saved every minute. The next boot closes an unfinished trip at its last checkpoint. The first-connection flag is stored in flash preferences.
+`/log.csv`, `/events.csv` the logs, `/r/<id>.rte` routes, `/trips.csv` finished trips (used to fit the duration estimate after 3 trips), `/trip_active.txt` the checkpoint of an unfinished trip, saved every minute. The next boot closes an unfinished trip at its last checkpoint. The first-connection flag is stored in flash preferences.
 
 ## Tests
 ```
@@ -103,12 +113,9 @@ sh tests/run_tests.sh
 Builds and runs the hardware-free unit tests (needs g++ and python3): classifier, fall detector, alerts, stationary and break logic, off-route, overdue, trip store and Wi-Fi rules, route loading and matching, trip history. 76 checks.
 
 ## Status and known gaps
-Tested on a PC: the decision logic. Run on the board earlier with the trained network: classification, the web page from a phone. Written but still to be verified on the board outdoors: GPS fix, route tracking and maps, off-route alert, fall countdown with BOOT and page cancel, stationary and break, overdue check, the Tasker SMS path, the Navigate button and Wi-Fi-off mode, first-boot and reset.
+Tested on a PC: the decision logic. Run on the board earlier with the trained network: classification, the web page from a phone. Written but still to be verified on the board outdoors: GPS fix, route tracking and maps, off-route alert, fall countdown with BOOT and page cancel, stationary and break, overdue check, the Tasker SMS path, the Navigate button and its Wi-Fi-off mode, the loading screen, breaks started while moving, the logs, first-boot and reset.
 
 Not implemented:
-- Logging of window features, predictions and timing to flash (`invoke_us`, `age_us`). Only a few messages go to the serial port.
-- A separate loading screen while a route is read and the GPS fix is checked; the OLED shows the GPS state instead.
 - `GET /routes`; the route list is part of `/status`.
 - The Wi-Fi rules of the field mode (off while moving) have not been exercised; the demo keeps the Wi-Fi on.
-- The Pixel 7 app over Bluetooth; the demo uses Tasker polling `/alert`.
 - Compass heading; the arrow uses GPS course only.

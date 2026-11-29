@@ -41,7 +41,7 @@ A flag from the network is not an alert. After a flag the board waits for 5 s of
 | Firmware with the trained network | Built with PlatformIO and run on the board earlier (probabilities vary with movement, web page reachable from a phone) |
 | Fall countdown and cancel, route tracking and map, off-route alert, stationary and overdue, SMS through Tasker | Written; being tested on the board outdoors. Not verified yet |
 | Route building for Cyprus, upload, route search, Navigate button, heading arrow | Written; see `firmware/monitor/README.md` |
-| Pixel 7 app over Bluetooth | Design only (the demo uses Tasker polling the board) |
+| Phone alerts | Tasker on the Pixel 7 polls the board's `/alert` and sends the SMS; there is no separate app |
 
 See `firmware/monitor/README.md` for the list of what is missing.
 
