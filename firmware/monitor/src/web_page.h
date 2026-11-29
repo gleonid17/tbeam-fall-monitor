@@ -43,7 +43,9 @@ canvas{width:100%;background:#151517;border:1px solid #444}
 
 <div class="card">
  <b>Trip</b><br>
- <select id="rt"></select>
+ <input id="rs" type="search" placeholder="Search routes (name or number)" oninput="fill()" style="width:92%"><br>
+ <select id="rt" style="width:92%"></select><br>
+ <small id="rc"></small><br>
  <select id="md"><option value="hike">Hiking</option><option value="bike">Bike</option></select><br>
  <button class="main" onclick="start()">Start</button>
  <button onclick="post('/route/stop')">Stop trip</button>
@@ -74,6 +76,19 @@ function start(){post('/route/start?id='+$('rt').value+'&mode='+$('md').value)}
 function up(){var f=$('fl').files[0];if(!f){$('um').textContent='choose a file';return}
  var d=new FormData();d.append('f',f,f.name);
  fetch('/route/upload',{method:'POST',body:d}).then(r=>r.json()).then(j=>{$('um').textContent=j.ok?('saved: '+j.name):('error: '+j.err);poll()}).catch(e=>$('um').textContent='failed')}
+var R=[],RK='';
+function norm(t){return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
+function fill(){
+ var sel=$('rt'),old=sel.value,q=norm($('rs').value).split(' ').filter(w=>w);
+ var m=R.filter(r=>{var n=norm(r.name)+' '+r.id;return q.every(w=>n.indexOf(w)>=0)});
+ m.sort((a,b)=>norm(a.name)<norm(b.name)?-1:1);
+ var h='<option value="0">No route (monitor only)</option>';
+ m.forEach(r=>h+='<option value="'+r.id+'">'+r.name+' (#'+r.id+')</option>');
+ sel.innerHTML=h;sel.size=q.length?Math.min(m.length+1,7):1;
+ if(old&&sel.querySelector('option[value="'+old+'"]'))sel.value=old;
+ else if(q.length&&m.length)sel.value=m[0].id;
+ $('rc').textContent=R.length?(q.length?m.length+' of '+R.length+' routes':R.length+' routes'):'no routes on the board yet';
+}
 function show(i,v){$(i).style.display=v?'block':'none'}
 function fmt(s){s=Math.max(0,s|0);var h=(s/3600)|0,m=((s%3600)/60)|0;return h+'h '+m+'m'}
 function draw(){
@@ -103,8 +118,7 @@ function poll(){
   show('fc',s.fallcd>0);$('fcl').textContent=s.fallcd;
   show('od',s.state=='OVERDUE');$('ol').textContent=s.od;
   if(s.alert){show('al',1);$('al').innerHTML='<b>Last alert #'+s.alert.id+':</b> '+s.alert.text}else show('al',0);
-  var sel=$('rt');if(sel.dataset.n!=s.routes.length){var h='<option value="0">No route (monitor only)</option>';
-   s.routes.forEach(r=>h+='<option value="'+r.id+'">'+r.name+'</option>');sel.innerHTML=h;sel.dataset.n=s.routes.length}
+  if(JSON.stringify(s.routes)!=RK){RK=JSON.stringify(s.routes);R=s.routes;fill()}
   $('cfg').textContent='timers: still '+s.cfg.still+' s, grace '+s.cfg.grace+' s, corridor '+s.cfg.corridor+' m, Wi-Fi '+s.ap;
   if(s.trip&&s.rid!=rid){rid=s.rid;pts=null;if(rid>0)fetch('/route/points?id='+rid).then(r=>r.json()).then(j=>{pts=j.p;draw()})}
   if(!s.trip&&rid!=-1){rid=-1;pts=null}
