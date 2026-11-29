@@ -8,3 +8,10 @@ firmware/*/tests/build/
 .DS_Store
 ml/data/synth_*
 firmware/monitor/routes/elevation_cache.json
+
+# project documents kept locally, not published
+docs/
+
+# build and upload logs
+*_log.txt
+capture_*.txt
