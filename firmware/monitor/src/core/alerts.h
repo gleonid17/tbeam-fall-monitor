@@ -7,7 +7,7 @@
 
 namespace mon {
 
-enum AlertType : uint8_t { A_FALL = 0, A_OFFROUTE, A_STATIONARY, A_OVERDUE, A_OVERDUE_PROMPT, A_COUNT };
+enum AlertType : uint8_t { A_FALL = 0, A_OFFROUTE, A_STATIONARY, A_OVERDUE, A_OVERDUE_PROMPT, A_TEST, A_COUNT };
 
 inline const char *alertName(AlertType t)
 {
@@ -17,6 +17,7 @@ inline const char *alertName(AlertType t)
     case A_STATIONARY: return "STATIONARY";
     case A_OVERDUE: return "OVERDUE";
     case A_OVERDUE_PROMPT: return "OVERDUE_PROMPT";
+    case A_TEST: return "TEST";
     default: return "?";
     }
 }
@@ -79,7 +80,7 @@ public:
     bool latest(Alert &out) const { if (!n_) return false; out = q_[n_ - 1]; return true; }
     uint32_t lastAlertTime() const { return n_ ? q_[n_ - 1].t_s : 0; }
 
-    // Text the phone sends as the SMS (or, for OVERDUE_PROMPT, "ALARM" to play the sound).
+    // Text shown with the alarm sound on the phone.
     static void text(const Alert &a, char *buf, size_t n)
     {
         const char *what = "ALERT";
@@ -89,6 +90,7 @@ public:
         case A_STATIONARY: what = "NOT MOVING, no break started"; break;
         case A_OVERDUE: what = "OVERDUE, no answer or help needed"; break;
         case A_OVERDUE_PROMPT: what = "OVERDUE CHECK"; break;
+        case A_TEST: what = "TEST ALARM"; break;
         default: break;
         }
         if (a.has_pos)

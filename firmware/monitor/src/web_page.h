@@ -28,6 +28,11 @@ canvas{width:100%;background:#151517;border:1px solid #444}
  <button class="main" onclick="brk(15)">15 min</button>
  <button class="main" onclick="brk(30)">30 min</button>
 </div>
+<div class="card">
+ <b>Phone alarm</b><br>
+ <button onclick="post('/alarm/test')">Trigger alarm</button><br>
+ <small>Sends a test alert; the phone (Tasker) should play the alarm sound within a few seconds.</small>
+</div>
 <div class="card" id="mvb" style="display:none">
  <b>Take a break</b> (the stationary timer and the overdue clock pause)<br>
  <button onclick="brk(5)">5 min</button>
@@ -162,7 +167,7 @@ function poll(){
   show('od',s.state=='OVERDUE');$('ol').textContent=s.od;
   if(s.alert){show('al',1);$('al').innerHTML='<b>Last alert #'+s.alert.id+':</b> '+s.alert.text}else show('al',0);
   if(JSON.stringify(s.routes)!=RK){RK=JSON.stringify(s.routes);R=s.routes;fill()}
-  $('lg').textContent='('+s.logkb+' KB)';
+  $('lg').textContent='('+s.logkb+' KB) build '+s.build;
   $('cfg').textContent='timers: still '+s.cfg.still+' s, grace '+s.cfg.grace+' s, corridor '+s.cfg.corridor+' m, Wi-Fi '+s.ap;
   if(s.trip&&s.rid!=rid){rid=s.rid;pts=null;if(rid>0)fetch('/route/points?id='+rid).then(r=>r.json()).then(j=>{pts=j.p;draw()})}
   if(!s.trip&&rid!=-1){rid=-1;pts=null}

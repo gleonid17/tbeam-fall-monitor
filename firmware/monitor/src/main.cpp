@@ -92,7 +92,10 @@ static void logOpen()
         logBytes = logF.size();
         if (logBytes == 0) {
             String h = "t_s,gps_utc,state,p,invoke_us,age_us";
-            for (int i = 0; i < fallfeat::NFEAT; i++) h += ",f" + String(i);
+            // the 13 network inputs in training order; every value is the raw feature divided by its fixed scale (ml/fall_features.py SCALES)
+            static const char *const FN[fallfeat::NFEAT] = {"amag_max", "amag_min", "amag_mean", "amag_std", "freefall_ms", "jerk_max", "gmag_max",
+                                                           "gmag_mean", "post_amag_std", "post_gmag_mean", "pitch_last", "roll_last", "tilt_change"};
+            for (int i = 0; i < fallfeat::NFEAT; i++) { h += ","; h += FN[i]; h += "_scaled"; }
             h += ",fix,sats,lat,lon,speed_mps,dist_m,along_m,fall_countdown";
             logF.println(h);
             logBytes = logF.size();
@@ -314,6 +317,7 @@ static void handleStatus()
     s += ",\"ap\":\""; s += cfg.ap_always_on ? "always on" : "by rules"; s += "\"";
     s += ",\"travel\":" + String(apTravelUntil > now ? apTravelUntil - now : 0);
     s += ",\"hdg\":" + String(lastHeading, 0);
+    s += ",\"build\":\"" __DATE__ " " __TIME__ "\"";
     s += ",\"inv\":" + String(invokeUs) + ",\"logkb\":" + String((unsigned long)(logBytes / 1024));
     s += ",\"cfg\":{\"still\":" + String(cfg.still_after_s) + ",\"grace\":" + String(cfg.grace_s) + ",\"corridor\":" + String(cfg.corridor_m, 0) + "}";
     Alert a;
@@ -333,9 +337,9 @@ static void handleAlert()
     char t[200];
     if (got) AlertManager::text(a, t, sizeof t);
     if (server.arg("fmt") == "txt") {
-        // For Tasker: empty body = nothing to do; "ALARM|..." = play the alarm; "SMS|..." = send this text
+        // For Tasker: empty body = nothing to do; "ALARM|text" = play the alarm sound and show the text
         if (!got) server.send(200, "text/plain", "");
-        else server.send(200, "text/plain", String(a.type == A_OVERDUE_PROMPT ? "ALARM|" : "SMS|") + t);
+        else server.send(200, "text/plain", String("ALARM|") + t);
         return;
     }
     if (!got) { sendJson("{}"); return; }
@@ -401,6 +405,7 @@ static void setupServer()
 {
     server.on("/", []() {
         if (!firstConnection) { firstConnection = true; prefs.putBool("conn", true); }
+        server.sendHeader("Cache-Control", "no-store");   // always load the page that is on the board, never a cached older one
         server.send_P(200, "text/html", PAGE);
     });
     server.on("/status", handleStatus);
@@ -449,6 +454,14 @@ static void setupServer()
         LittleFS.remove("/events.csv");
         logOpen();
         logEvent("logs cleared");
+        sendJson("{\"ok\":true}");
+    });
+    server.on("/alarm/test", []() {
+        // pushes a test alert so the phone alarm (Tasker) can be tried without a fall; no cooldown
+        double la = 0, lo = 0; bool fix = gps.location.isValid();
+        if (fix) { la = gps.location.lat(); lo = gps.location.lng(); }
+        alerts.push(A_TEST, nowS(), fix, la, lo, 0);
+        logEvent("test alarm triggered");
         sendJson("{\"ok\":true}");
     });
     server.on("/mark", []() {
@@ -756,7 +769,7 @@ void setup()
     loadTrips();
     closeUnfinishedTrip();
     logOpen();
-    logEvent("boot");
+    logEvent("boot, build " __DATE__ " " __TIME__);
 
     pinMode(BUTTON_PIN, INPUT_PULLUP);
     pinMode(SPI_CS, OUTPUT);
