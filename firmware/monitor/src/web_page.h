@@ -161,7 +161,7 @@ function poll(){
   $('info').innerHTML='<small>'+t+'</small>';
   $('top').className='card'+(s.state=='STATIONARY'||s.state=='BREAK'?' warn':s.state=='OVERDUE'?' bad':'');
   show('stat',s.state=='STATIONARY');$('gl').textContent=s.grace;
-  show('mvb',s.state=='MOVING');
+  show('mvb',s.state=='MONITORING');
   show('brk',s.state=='BREAK');$('bl').textContent=s.break;
   show('fc',s.fallcd>0);$('fcl').textContent=s.fallcd;
   show('od',s.state=='OVERDUE');$('ol').textContent=s.od;
