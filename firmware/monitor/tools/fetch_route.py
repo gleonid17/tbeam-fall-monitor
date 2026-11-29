@@ -31,10 +31,11 @@ import make_route  # noqa: E402
 OVERPASS = "https://overpass-api.de/api/interpreter"
 TOPO = "https://api.opentopodata.org/v1/"
 UA = {"User-Agent": "tbeam-fall-monitor-route-builder/1.0 (student project)"}
-BATCH = 50
+BATCH = 100
+OPENMETEO_DOWN = False   # set after the first Open-Meteo failure: the rest of the run uses Open Topo Data
 
 
-def http(url, data=None, tries=4):
+def http(url, data=None, tries=4, retry_429=True):
     last = None
     for k in range(tries):
         try:
@@ -47,7 +48,7 @@ def http(url, data=None, tries=4):
             except Exception:
                 body = ""
             last = f"HTTP {e.code} {body}"
-            if e.code == 400:      # a bad request will not get better by retrying
+            if e.code == 400 or (e.code == 429 and not retry_429):   # retrying will not help
                 break
             time.sleep(2 * (k + 1))
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
@@ -85,37 +86,55 @@ def hav(a, b):
     return make_route.hav(a, b)
 
 
-def stitch(segs, join_m=3.0):
-    """Join the ways of a relation into one ordered line. Returns (points, gaps_in_metres)."""
+def stitch_pieces(segs, join_m=3.0):
+    """Join the ways of a relation. Returns (pieces, gaps): each piece is a continuous line, gaps are the
+    distances (m) where the next way did not touch the line so far and a new piece was started."""
     segs = [list(s) for s in segs]
-    chain = segs.pop(0)
+    pieces = [segs.pop(0)]
     gaps = []
     while segs:
         best = None   # (distance, index, at_end, reverse)
         for i, s in enumerate(segs):
-            for at_end, ref in ((True, chain[-1]), (False, chain[0])):
+            for at_end, ref in ((True, pieces[-1][-1]), (False, pieces[0][0])):
                 for rev, p in ((False, s[0]), (True, s[-1])):
                     d = hav(ref, p)
                     if best is None or d < best[0]:
                         best = (d, i, at_end, rev)
         d, i, at_end, rev = best
         s = segs.pop(i)
+        joined = d <= join_m
         if at_end:
             s = s[::-1] if rev else s
-            chain.extend(s[1:] if d <= join_m else s)
+            if joined:
+                pieces[-1].extend(s[1:])
+            else:
+                pieces.append(s)
         else:
-            s = s if rev else s[::-1]      # make s end where the chain starts
-            chain = s[:-1] + chain if d <= join_m else s + chain
-        if d > join_m:
+            s = s if rev else s[::-1]      # make s end where the first piece starts
+            if joined:
+                pieces[0] = s[:-1] + pieces[0]
+            else:
+                pieces.insert(0, s)
+        if not joined:
             gaps.append(d)
-    return chain, gaps
+    return pieces, gaps
+
+
+def stitch(segs, join_m=3.0):
+    """Join the ways into one line (gaps are bridged by a straight line). Returns (points, gaps_in_metres)."""
+    pieces, gaps = stitch_pieces(segs, join_m)
+    return [p for piece in pieces for p in piece], gaps
+
+
+def piece_km(piece):
+    return sum(hav(piece[i], piece[i + 1]) for i in range(len(piece) - 1)) / 1000
 
 
 def elevations_openmeteo(part):
     """Open-Meteo elevation API: up to 100 points per request, no one-per-second wait (Copernicus 90 m data)."""
     la = ",".join(f"{p[0]:.6f}" for p in part)
     lo = ",".join(f"{p[1]:.6f}" for p in part)
-    j = http(f"https://api.open-meteo.com/v1/elevation?latitude={la}&longitude={lo}")
+    j = http(f"https://api.open-meteo.com/v1/elevation?latitude={la}&longitude={lo}", retry_429=False)
     return j.get("elevation", [])
 
 
@@ -127,12 +146,14 @@ def elevations(pts, dataset, cache=None):
     got = {}
     for i in range(0, len(todo), BATCH):
         part = todo[i:i + BATCH]
+        global OPENMETEO_DOWN
         res = None
-        if dataset == "openmeteo":
+        if dataset == "openmeteo" and not OPENMETEO_DOWN:
             try:
                 res = [{"elevation": v} for v in elevations_openmeteo(part)]
             except RuntimeError as e:
-                print(f"  Open-Meteo failed ({e}); using Open Topo Data for this batch")
+                OPENMETEO_DOWN = True
+                print(f"  Open-Meteo failed ({str(e)[:140]}); using Open Topo Data (slower) for the rest of this run")
                 time.sleep(1.1)
         if res is None:
             ds = "srtm30m" if dataset == "openmeteo" else dataset
@@ -159,14 +180,20 @@ class Skip(Exception):
 
 
 def build_relation(rel_id, out_path, route_id, name, dataset="srtm30m", max_points=make_route.MAX_POINTS, cache=None,
-                   min_km=0.0, max_km=1e9, max_gap_m=1e9):
+                   min_km=0.0, max_km=1e9, max_gap_m=1e9, largest_piece=False):
     """Whole pipeline for one relation. Returns (name, npoints, km)."""
     segs, osm_name = relation_segments(rel_id)
     if not segs:
         raise RuntimeError("the relation has no way geometry")
-    pts, gaps = stitch(segs)
+    pieces, gaps = stitch_pieces(segs)
+    if largest_piece and len(pieces) > 1:
+        pts = max(pieces, key=piece_km)
+        print(f"  {len(pieces)} separate pieces; keeping the longest ({piece_km(pts):.1f} km), dropping the rest")
+        gaps = []
+    else:
+        pts = [p for piece in pieces for p in piece]
     if gaps:
-        print(f"  WARNING: {len(gaps)} gap(s) between ways, largest {max(gaps):.0f} m")
+        print(f"  WARNING: {len(gaps)} gap(s) between ways, largest {max(gaps):.0f} m (bridged by a straight line)")
     if gaps and max(gaps) > max_gap_m:
         raise Skip(f"broken geometry, a gap of {max(gaps):.0f} m between ways")
     km0 = sum(hav(pts[i], pts[i + 1]) for i in range(len(pts) - 1)) / 1000
@@ -209,6 +236,7 @@ def main():
     ap.add_argument("--name", default="")
     ap.add_argument("--dataset", default="srtm30m")
     ap.add_argument("--max-points", type=int, default=make_route.MAX_POINTS)
+    ap.add_argument("--largest-piece", action="store_true", help="if the ways do not all join, keep only the longest connected piece")
     a = ap.parse_args()
 
     if a.list:
@@ -224,7 +252,7 @@ def main():
 
     if not a.relation or not a.out:
         sys.exit("need --relation and --out (or use --list)")
-    name, n, km = build_relation(a.relation, a.out, a.id, a.name, a.dataset, a.max_points)
+    name, n, km = build_relation(a.relation, a.out, a.id, a.name, a.dataset, a.max_points, largest_piece=a.largest_piece)
     print(f"{a.out}: {name}, {n} points, {km:.2f} km")
 
 
