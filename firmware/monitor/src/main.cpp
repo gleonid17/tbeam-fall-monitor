@@ -594,7 +594,7 @@ static void logRow(uint32_t now, const float *f, float p, bool fix)
                   gps.satellites.isValid() ? (int)gps.satellites.value() : 0, fix ? gps.location.lat() : 0.0, fix ? gps.location.lng() : 0.0,
                   gps.speed.isValid() ? gps.speed.mps() : 0.0, lastDist, lastAlong, fallCountdown ? 1 : 0);
     Serial.print(b);
-    if (logF && logBytes < LOG_MAX) {
+    if (logF && logBytes < LOG_MAX && safety.tripActive()) {   // flash log only during a trip; serial always
         logF.print(b);
         logBytes += n;
         static uint32_t lastFlush = 0;
