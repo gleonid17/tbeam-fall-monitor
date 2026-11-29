@@ -1,0 +1,115 @@
+// The one page served by the board at http://192.168.4.1/  (kept deliberately simple)
+#pragma once
+#include <pgmspace.h>
+
+static const char PAGE[] PROGMEM = R"HTML(<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fall monitor</title>
+<style>
+:root{color-scheme:dark}
+body{font-family:sans-serif;margin:0;padding:10px;background:#0f0f10;color:#e8e8e8;max-width:520px}
+h2{margin:6px 0}
+.card{background:#1c1c1f;border-radius:8px;padding:10px;margin:8px 0;box-shadow:0 1px 3px #000}
+#st{font-size:26px;font-weight:bold}
+.warn{background:#4a3b0a}.bad{background:#5c2020}
+button{font-size:16px;padding:10px 14px;margin:3px;border-radius:6px;border:1px solid #555;background:#2c2c30;color:#eee}
+button.main{background:#2b6cb0;color:#fff;border:0}
+select,input{font-size:16px;padding:6px;margin:3px;background:#2c2c30;color:#eee;border:1px solid #555}
+small{color:#aaa}
+canvas{width:100%;background:#151517;border:1px solid #444}
+</style></head><body>
+<h2>Fall monitor</h2>
+<div class="card" id="top"><div id="st">...</div><div id="info"><small>connecting</small></div></div>
+
+<div class="card warn" id="stat" style="display:none">
+ <b>Stationary: start a break?</b> <span id="gl"></span> s left<br>
+ <button class="main" onclick="brk(5)">Break 5 min</button>
+ <button class="main" onclick="brk(15)">15 min</button>
+ <button class="main" onclick="brk(30)">30 min</button>
+</div>
+<div class="card warn" id="brk" style="display:none">
+ <b>On a break</b> <span id="bl"></span> s left<br><button class="main" onclick="post('/break/end')">End break</button>
+</div>
+<div class="card bad" id="od" style="display:none">
+ <b>Overdue: are you OK?</b> <span id="ol"></span> s left<br>
+ <button class="main" onclick="post('/overdue/answer?ok=1')">I'm OK</button>
+ <button onclick="post('/overdue/answer?help=1')">Need help</button>
+</div>
+<div class="card bad" id="fc" style="display:none">
+ <b>Fall detected: alert in <span id="fcl"></span> s</b><br>
+ <button class="main" onclick="post('/fall/cancel')">I'm OK, cancel</button>
+</div>
+<div class="card bad" id="al" style="display:none"></div>
+
+<div class="card">
+ <b>Trip</b><br>
+ <select id="rt"></select>
+ <select id="md"><option value="hike">Hiking</option><option value="bike">Bike</option></select><br>
+ <button class="main" onclick="start()">Start</button>
+ <button onclick="post('/route/stop')">Stop trip</button>
+</div>
+
+<div class="card"><b>Map</b><br><canvas id="cv" width="320" height="260"></canvas></div>
+
+<div class="card">
+ <b>Upload a route file (.rte)</b><br>
+ <input type="file" id="fl"><button onclick="up()">Upload</button> <small id="um"></small>
+</div>
+
+<div class="card">
+ <b>Setup</b><br>
+ <button onclick="post('/config?still=15&grace=10&fallstill=4&offroute=10&answer=30&cooldown=20')">Demo timers</button>
+ <button onclick="post('/config?still=120&grace=30&fallstill=5&offroute=30&answer=300&cooldown=60')">Field timers</button><br>
+ <button onclick="post('/ap/off')">Wi-Fi off</button>
+ <button onclick="if(confirm('Reset first-connection flag?'))post('/reset')">Reset</button>
+ <div><small id="cfg"></small></div>
+</div>
+
+<script>
+var S=null,rid=-1,pts=null;
+function $(i){return document.getElementById(i)}
+function post(u){return fetch(u,{method:'POST'}).then(r=>r.text()).then(t=>{poll();return t})}
+function brk(m){post('/break?minutes='+m)}
+function start(){post('/route/start?id='+$('rt').value+'&mode='+$('md').value)}
+function up(){var f=$('fl').files[0];if(!f){$('um').textContent='choose a file';return}
+ var d=new FormData();d.append('f',f,f.name);
+ fetch('/route/upload',{method:'POST',body:d}).then(r=>r.json()).then(j=>{$('um').textContent=j.ok?('saved: '+j.name):('error: '+j.err);poll()}).catch(e=>$('um').textContent='failed')}
+function show(i,v){$(i).style.display=v?'block':'none'}
+function fmt(s){s=Math.max(0,s|0);var h=(s/3600)|0,m=((s%3600)/60)|0;return h+'h '+m+'m'}
+function draw(){
+ var c=$('cv'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);
+ if(!pts||!pts.length)return;
+ var la=pts.map(p=>p[0]),lo=pts.map(p=>p[1]);
+ if(S&&S.fix){la.push(S.lat);lo.push(S.lon)}
+ var a0=Math.min(...la),a1=Math.max(...la),o0=Math.min(...lo),o1=Math.max(...lo);
+ var k=Math.cos((a0+a1)/2*Math.PI/180),w=(o1-o0)*k||1e-5,h=(a1-a0)||1e-5,sc=Math.min((c.width-20)/w,(c.height-20)/h);
+ function X(o){return 10+(o-o0)*k*sc}function Y(a){return c.height-10-(a-a0)*sc}
+ x.strokeStyle='#4da3ff';x.lineWidth=3;x.beginPath();
+ pts.forEach((p,i)=>{i?x.lineTo(X(p[1]),Y(p[0])):x.moveTo(X(p[1]),Y(p[0]))});x.stroke();
+ if(S&&S.fix){x.fillStyle='#d33';x.beginPath();x.arc(X(S.lon),Y(S.lat),6,0,7);x.fill()}
+}
+function poll(){
+ fetch('/status').then(r=>r.json()).then(s=>{
+  S=s;
+  $('st').textContent=s.state+(s.fallcand?' (checking)':'');
+  var t='GPS: '+(s.fix?('fix, '+s.spd.toFixed(1)+' m/s'):'no fix')+' | classifier p='+s.p.toFixed(2);
+  if(s.trip){t+='<br>Active '+fmt(s.elapsed)+(s.est?(' of about '+fmt(s.est)):'');
+   if(s.total>0)t+='<br>Route '+s.route+': '+(s.along|0)+' / '+(s.total|0)+' m'+(s.dist>=0?(', '+(s.dist|0)+' m from line'):'')+(s.off?' <b>OFF ROUTE</b>':'')}
+  if(s.falllast&&s.falllast!='none')t+='<br>Last fall flag: '+s.falllast;
+  $('info').innerHTML='<small>'+t+'</small>';
+  $('top').className='card'+(s.state=='STATIONARY'||s.state=='BREAK'?' warn':s.state=='OVERDUE'?' bad':'');
+  show('stat',s.state=='STATIONARY');$('gl').textContent=s.grace;
+  show('brk',s.state=='BREAK');$('bl').textContent=s.break;
+  show('fc',s.fallcd>0);$('fcl').textContent=s.fallcd;
+  show('od',s.state=='OVERDUE');$('ol').textContent=s.od;
+  if(s.alert){show('al',1);$('al').innerHTML='<b>Last alert #'+s.alert.id+':</b> '+s.alert.text}else show('al',0);
+  var sel=$('rt');if(sel.dataset.n!=s.routes.length){var h='<option value="0">No route (monitor only)</option>';
+   s.routes.forEach(r=>h+='<option value="'+r.id+'">'+r.name+'</option>');sel.innerHTML=h;sel.dataset.n=s.routes.length}
+  $('cfg').textContent='timers: still '+s.cfg.still+' s, grace '+s.cfg.grace+' s, corridor '+s.cfg.corridor+' m, Wi-Fi '+s.ap;
+  if(s.trip&&s.rid!=rid){rid=s.rid;pts=null;if(rid>0)fetch('/route/points?id='+rid).then(r=>r.json()).then(j=>{pts=j.p;draw()})}
+  if(!s.trip&&rid!=-1){rid=-1;pts=null}
+  draw();
+ }).catch(e=>{$('st').textContent='no connection'})
+}
+setInterval(poll,1000);poll();
+</script></body></html>)HTML";
