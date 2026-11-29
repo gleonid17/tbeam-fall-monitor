@@ -1,0 +1,26 @@
+baseline recipe (all, cap 20, th 0.5, k=1):
+  recall 0.925  FA/h scope 69  FA/h all 95
+
+lowest scope false alarms with recall >= 80%:
+  all_10     th 0.65 k 1  recall 0.811 (sd 0.015)  FA/h scope 29 (sd 1)  FA/h all 48
+  scope_10   th 0.75 k 1  recall 0.818 (sd 0.039)  FA/h scope 29 (sd 3)  FA/h all 46
+  scope_5    th 0.60 k 1  recall 0.805 (sd 0.054)  FA/h scope 32 (sd 3)  FA/h all 53
+  scope_5    th 0.55 k 1  recall 0.824 (sd 0.039)  FA/h scope 33 (sd 6)  FA/h all 58
+  all_5      th 0.45 k 1  recall 0.824 (sd 0.024)  FA/h scope 34 (sd 4)  FA/h all 57
+  all_20     th 0.75 k 1  recall 0.818 (sd 0.018)  FA/h scope 34 (sd 3)  FA/h all 53
+
+lowest scope false alarms with recall >= 85%:
+  scope_5    th 0.50 k 1  recall 0.862 (sd 0.018)  FA/h scope 35 (sd 6)  FA/h all 61
+  scope_10   th 0.65 k 1  recall 0.862 (sd 0.009)  FA/h scope 38 (sd 4)  FA/h all 63
+  scope_20   th 0.75 k 1  recall 0.855 (sd 0.024)  FA/h scope 38 (sd 6)  FA/h all 60
+  scope_5    th 0.45 k 1  recall 0.881 (sd 0.024)  FA/h scope 39 (sd 5)  FA/h all 69
+  all_20     th 0.70 k 1  recall 0.855 (sd 0.009)  FA/h scope 40 (sd 2)  FA/h all 61
+  all_20     th 0.65 k 1  recall 0.893 (sd 0.018)  FA/h scope 43 (sd 2)  FA/h all 67
+
+lowest scope false alarms with recall >= 90%:
+  scope_10   th 0.60 k 1  recall 0.906 (sd 0.000)  FA/h scope 45 (sd 2)  FA/h all 72
+  scope_20   th 0.70 k 1  recall 0.906 (sd 0.000)  FA/h scope 46 (sd 6)  FA/h all 71
+  scope_10   th 0.55 k 1  recall 0.912 (sd 0.009)  FA/h scope 48 (sd 4)  FA/h all 75
+  all_20     th 0.60 k 1  recall 0.906 (sd 0.015)  FA/h scope 49 (sd 1)  FA/h all 77
+  scope_20   th 0.65 k 1  recall 0.918 (sd 0.009)  FA/h scope 51 (sd 0)  FA/h all 78
+  scope_5    th 0.35 k 1  recall 0.931 (sd 0.018)  FA/h scope 56 (sd 4)  FA/h all 85

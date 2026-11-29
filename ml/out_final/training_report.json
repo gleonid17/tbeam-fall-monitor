@@ -1,0 +1,39 @@
+{
+ "python": "3.11.18",
+ "tensorflow": "2.15.1",
+ "seed": 0,
+ "epochs_run": 17,
+ "architecture": "13-16-16-1 (ReLU, ReLU, sigmoid)",
+ "parameters": 513,
+ "threshold": 0.6,
+ "threshold_note": "chosen by 5-fold cross-validation by recording (see cv_results.txt)",
+ "features": [
+  "amag_max",
+  "amag_min",
+  "amag_mean",
+  "amag_std",
+  "freefall_ms",
+  "jerk_max",
+  "gmag_max",
+  "gmag_mean",
+  "post_amag_std",
+  "post_gmag_mean",
+  "pitch_last",
+  "roll_last",
+  "tilt_change"
+ ],
+ "window_samples": 400,
+ "stride_samples": 100,
+ "sample_rate_hz": 100,
+ "windows": {
+  "train": 1854,
+  "val": 359
+ },
+ "class_weight": {
+  "0": 1.0,
+  "1": 20.0
+ },
+ "note": "trained on all recordings; desktop_predictions.csv is not a test result",
+ "tflite_vs_keras_max_diff": 1.7881393432617188e-07,
+ "tflite_bytes": 4120
+}

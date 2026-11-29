@@ -1,0 +1,162 @@
+===== build_dataset all =====
+97 recordings -> 2213 windows: FALL 113, NOT FALL 2100
+skipped: {'marked BAD': 7}
+===== build_dataset body only =====
+79 recordings -> 2129 windows: FALL 81, NOT FALL 2048
+skipped: {'marked BAD': 7, 'simulated (excluded)': 18}
+===== train: main, split by recording =====
+
+
+
+
+Summary on the non-converted ops:
+---------------------------------
+ * Accepted dialects: tfl, builtin, func
+ * Non-Converted Ops: 6, Total Ops 13, % non-converted = 46.15 %
+ * 6 ARITH ops
+
+- arith.constant:    6 occurrences  (f32: 6)
+
+
+
+  (f32: 3)
+  (f32: 1)
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+windows: train 1472 (FALL 62), val 382 (FALL 26), test 359 (FALL 25)
+trained 17 epochs, params 513
+TEST  confusion [[TN 267, FP 67], [FN 4, TP 21]]
+      accuracy 0.802  precision 0.239  RECALL 0.840  F1 0.372
+      recordings: falls caught 10/11, non-fall recordings with a false alarm 8/9, false-alarm windows/hour 722.2
+      BIKE-WALK      FALSE ALARM in 1/54 windows
+      BIKETIP-L      detected 0/2 fall windows
+      BIKETIP-R      detected 2/3 fall windows
+      CHAIR-DROP     FALSE ALARM in 18/55 windows
+      FALL-BACK      detected 2/2 fall windows
+      FALL-FWD       detected 7/8 fall windows
+      FALL-KNEES     detected 2/2 fall windows
+      FALL-LEFT      detected 3/3 fall windows
+      FALL-RIGHT     detected 2/2 fall windows
+      JUMP           FALSE ALARM in 2/21 windows
+      LIE-DOWN       FALSE ALARM in 3/19 windows
+      STUMBLE        FALSE ALARM in 11/16 windows
+      THROW-FWD      detected 3/3 fall windows
+      WALK           FALSE ALARM in 9/61 windows
+      WALK-FAST      FALSE ALARM in 15/49 windows
+      TFLite vs Keras max difference 1.19e-07, model 4120 bytes
+wrote out/
+===== train: unseen person Ro =====
+
+
+
+
+Summary on the non-converted ops:
+---------------------------------
+ * Accepted dialects: tfl, builtin, func
+ * Non-Converted Ops: 6, Total Ops 13, % non-converted = 46.15 %
+ * 6 ARITH ops
+
+- arith.constant:    6 occurrences  (f32: 6)
+
+
+
+  (f32: 3)
+  (f32: 1)
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+windows: train 1234 (FALL 66), val 389 (FALL 20), test 590 (FALL 27)
+trained 19 epochs, params 513
+TEST  confusion [[TN 492, FP 71], [FN 5, TP 22]]
+      accuracy 0.871  precision 0.237  RECALL 0.815  F1 0.367
+      recordings: falls caught 10/11, non-fall recordings with a false alarm 10/14, false-alarm windows/hour 454.0
+      CHAIR-DROP     FALSE ALARM in 22/43 windows
+      FALL-BACK      detected 5/6 fall windows
+      FALL-FWD       detected 4/6 fall windows
+      FALL-KNEES     detected 5/5 fall windows
+      FALL-LEFT      detected 2/4 fall windows
+      FALL-RIGHT     detected 4/4 fall windows
+      FALL-TRIP      detected 2/2 fall windows
+      JUMP           FALSE ALARM in 14/17 windows
+      LIE-DOWN       FALSE ALARM in 3/10 windows
+      PICKUP         FALSE ALARM in 3/19 windows
+      STAIRS         FALSE ALARM in 3/43 windows
+      STAND          FALSE ALARM in 1/63 windows
+      TURNS          FALSE ALARM in 1/48 windows
+      WALK           FALSE ALARM in 1/57 windows
+      WALK-FAST      FALSE ALARM in 4/44 windows
+      TFLite vs Keras max difference 1.79e-07, model 4120 bytes
+wrote out_person_Ro/
+===== train: unseen person G =====
+
+
+
+
+Summary on the non-converted ops:
+---------------------------------
+ * Accepted dialects: tfl, builtin, func
+ * Non-Converted Ops: 6, Total Ops 13, % non-converted = 46.15 %
+ * 6 ARITH ops
+
+- arith.constant:    6 occurrences  (f32: 6)
+
+
+
+  (f32: 3)
+  (f32: 1)
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+windows: train 852 (FALL 40), val 417 (FALL 13), test 944 (FALL 60)
+trained 40 epochs, params 513
+TEST  confusion [[TN 866, FP 18], [FN 15, TP 45]]
+      accuracy 0.965  precision 0.714  RECALL 0.750  F1 0.732
+      recordings: falls caught 24/31, non-fall recordings with a false alarm 7/16, false-alarm windows/hour 73.3
+      BIKE-BUMPS     FALSE ALARM in 4/133 windows
+      BIKE-FAST      FALSE ALARM in 3/75 windows
+      BIKE-SHARP     FALSE ALARM in 3/151 windows
+      BIKE-STOPGO    FALSE ALARM in 5/49 windows
+      BIKE-WALK      FALSE ALARM in 2/54 windows
+      BIKETIP-L      detected 5/7 fall windows
+      BIKETIP-R      detected 5/8 fall windows
+      CHAIR-DROP     FALSE ALARM in 1/43 windows
+      FALL-BACK      detected 3/5 fall windows
+      FALL-FWD       detected 4/4 fall windows
+      FALL-KNEES     detected 0/3 fall windows
+      FALL-LEFT      detected 6/9 fall windows
+      FALL-RIGHT     detected 3/5 fall windows
+      FALL-TRIP      detected 2/2 fall windows
+      THROW-FWD      detected 9/9 fall windows
+      THROW-SIDE     detected 8/8 fall windows
+      TFLite vs Keras max difference 1.49e-07, model 4120 bytes
+wrote out_person_G/
+===== train: body only =====
+
+
+
+
+Summary on the non-converted ops:
+---------------------------------
+ * Accepted dialects: tfl, builtin, func
+ * Non-Converted Ops: 6, Total Ops 13, % non-converted = 46.15 %
+ * 6 ARITH ops
+
+- arith.constant:    6 occurrences  (f32: 6)
+
+
+
+  (f32: 3)
+  (f32: 1)
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+windows: train 1214 (FALL 50), val 418 (FALL 16), test 497 (FALL 15)
+trained 20 epochs, params 513
+TEST  confusion [[TN 442, FP 40], [FN 0, TP 15]]
+      accuracy 0.920  precision 0.273  RECALL 1.000  F1 0.429
+      recordings: falls caught 7/7, non-fall recordings with a false alarm 6/9, false-alarm windows/hour 298.8
+      CHAIR-DROP     FALSE ALARM in 1/20 windows
+      FALL-FWD       detected 2/2 fall windows
+      FALL-KNEES     detected 2/2 fall windows
+      FALL-LEFT      detected 5/5 fall windows
+      FALL-RIGHT     detected 2/2 fall windows
+      FALL-TRIP      detected 4/4 fall windows
+      JUMP           FALSE ALARM in 1/21 windows
+      STAIRS         FALSE ALARM in 6/43 windows
+      STAND          FALSE ALARM in 3/127 windows
+      WALK-FAST      FALSE ALARM in 2/49 windows
+      TFLite vs Keras max difference 8.94e-08, model 4120 bytes
+wrote out_body/
