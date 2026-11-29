@@ -7,3 +7,4 @@ ml/data/synth_raw/
 firmware/*/tests/build/
 .DS_Store
 ml/data/synth_*
+firmware/monitor/routes/elevation_cache.json
