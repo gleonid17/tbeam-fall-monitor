@@ -1,0 +1,9 @@
+.pio/
+.venv/
+__pycache__/
+*.npz
+ml/data/raw/
+ml/data/synth_raw/
+firmware/*/tests/build/
+.DS_Store
+ml/data/synth_*
