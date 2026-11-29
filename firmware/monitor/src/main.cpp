@@ -52,6 +52,7 @@ static Preferences prefs;
 
 static bool apOn = false;
 static bool apOffByUser = false;
+static uint32_t apTravelUntil = 0;       // travelling to the trailhead: Wi-Fi is kept off until this time (s since boot), or until BOOT is pressed
 static bool firstConnection = false;     // flag stored in flash: has a phone ever connected?
 static bool resetDone = false;
 static float lastProb = 0;
@@ -160,6 +161,7 @@ static void startTrip(int id, uint8_t mode)
     }
     safety.startTrip(nowS(), mode, est, route.loaded() ? route.total_m : 0, route.loaded() ? route.gain_m : 0);
     apOffByUser = false;
+    apTravelUntil = 0;
     saveCheckpoint();
 }
 
@@ -249,6 +251,7 @@ static void handleStatus()
     s += ",\"off\":"; s += safety.offRoute() ? "true" : "false";
     s += ",\"grace\":" + String(safety.graceLeft(now)) + ",\"break\":" + String(safety.breakLeft(now)) + ",\"od\":" + String(safety.overdueLeft(now));
     s += ",\"ap\":\""; s += cfg.ap_always_on ? "always on" : "by rules"; s += "\"";
+    s += ",\"travel\":" + String(apTravelUntil > now ? apTravelUntil - now : 0);
     s += ",\"cfg\":{\"still\":" + String(cfg.still_after_s) + ",\"grace\":" + String(cfg.grace_s) + ",\"corridor\":" + String(cfg.corridor_m, 0) + "}";
     Alert a;
     if (alerts.latest(a) && a.type != A_OVERDUE_PROMPT) {
@@ -357,6 +360,16 @@ static void setupServer()
         sendJson("{\"ok\":true}");
     });
     server.on("/fall/cancel", []() { bootCancel = true; sendJson("{\"ok\":true}"); });
+    server.on("/ap/travel", []() {
+        // Wi-Fi off while the user travels to the start of a route. It comes back after N minutes, when BOOT is
+        // pressed, or at once if an alert or a fall countdown needs it.
+        long mins = server.arg("min").toInt();
+        if (mins < 5) mins = 5;
+        if (mins > 180) mins = 180;
+        apTravelUntil = nowS() + (uint32_t)mins * 60;
+        bootCancel = false;
+        sendJson("{\"ok\":true}");
+    });
     server.on("/ap/off", []() {
         if (cfg.ap_always_on) { sendJson("{\"ok\":false,\"err\":\"Wi-Fi is set to always on\"}"); return; }
         apOffByUser = true;
@@ -475,7 +488,7 @@ static void drawDisplay()
             disp->setFont(u8g2_font_6x10_tf);
             snprintf(l, sizeof l, "Wi-Fi %s", apOn ? AP_SSID : "off");
             disp->drawStr(0, 30, l);
-            disp->drawStr(0, 44, "Open 192.168.4.1");
+            disp->drawStr(0, 44, apTravelUntil ? "BOOT: Wi-Fi back on" : "Open 192.168.4.1");
         }
         // bottom line: last classifier probability and alert count
         snprintf(l, sizeof l, "p=%.2f alerts=%d%s", lastProb, alerts.count(), apOn ? "" : " wifi-off");
@@ -575,6 +588,11 @@ static void onSecond()
     bool priority = safety.state() != State::MOVING || alerts.hasUnsent() || fallCountdown;
     if (priority) apOffByUser = false;
     bool want = (safety.apWanted(now) || fallCountdown) && !(apOffByUser && !priority);
+    if (apTravelUntil) {
+        if (bootCancel && !fallCountdown) { apTravelUntil = 0; bootCancel = false; }   // BOOT brings Wi-Fi back
+        else if (now >= apTravelUntil) apTravelUntil = 0;
+        else if (!fallCountdown && !alerts.hasUnsent()) want = false;
+    }
     if (want) startAP(); else stopAP();
     if (resetDone) stopAP();
 

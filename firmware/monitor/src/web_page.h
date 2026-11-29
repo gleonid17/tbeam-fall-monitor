@@ -16,6 +16,7 @@ button{font-size:16px;padding:10px 14px;margin:3px;border-radius:6px;border:1px 
 button.main{background:#2b6cb0;color:#fff;border:0}
 select,input{font-size:16px;padding:6px;margin:3px;background:#2c2c30;color:#eee;border:1px solid #555}
 small{color:#aaa}
+a.btn{display:inline-block;font-size:16px;padding:10px 14px;margin:3px;border-radius:6px;background:#2b6cb0;color:#fff;text-decoration:none}
 canvas{width:100%;background:#151517;border:1px solid #444}
 </style></head><body>
 <h2>Fall monitor</h2>
@@ -44,9 +45,14 @@ canvas{width:100%;background:#151517;border:1px solid #444}
 <div class="card">
  <b>Trip</b><br>
  <input id="rs" type="search" placeholder="Search routes (name or number)" oninput="fill()" style="width:92%"><br>
- <select id="rt" style="width:92%"></select><br>
+ <select id="rt" style="width:92%" onchange="navSet()"></select><br>
  <small id="rc"></small><br>
  <select id="md"><option value="hike">Hiking</option><option value="bike">Bike</option></select><br>
+ <div id="nvbox" style="display:none">
+  <select id="nm"><option value="driving">Drive</option><option value="walking">Walk</option><option value="bicycling">Bike</option><option value="transit">Transit</option></select>
+  <a id="nv" class="btn" target="_blank" rel="noopener" href="#" onclick="return nvgo()">Navigate to start</a><br>
+  <small>Opens Google Maps to the first point of the route and turns the board Wi-Fi off for 45 min. Press BOOT on the board to bring it back.</small>
+ </div>
  <button class="main" onclick="start()">Start</button>
  <button onclick="post('/route/stop')">Stop trip</button>
 </div>
@@ -76,7 +82,21 @@ function start(){post('/route/start?id='+$('rt').value+'&mode='+$('md').value)}
 function up(){var f=$('fl').files[0];if(!f){$('um').textContent='choose a file';return}
  var d=new FormData();d.append('f',f,f.name);
  fetch('/route/upload',{method:'POST',body:d}).then(r=>r.json()).then(j=>{$('um').textContent=j.ok?('saved: '+j.name):('error: '+j.err);poll()}).catch(e=>$('um').textContent='failed')}
-var R=[],RK='';
+var R=[],RK='',NV='';
+function navSet(){
+ var id=$('rt').value;
+ if(id=='0'||!id){NV='';$('nvbox').style.display='none';return}
+ if(NV==id)return;
+ NV=id;$('nvbox').style.display='none';
+ fetch('/route/points?id='+id).then(r=>r.json()).then(j=>{
+  if(NV!=id||!j.p||!j.p.length)return;
+  $('nv').dataset.ll=j.p[0][0]+','+j.p[0][1];$('nvbox').style.display='block';setNav()})
+}
+function setNav(){var ll=$('nv').dataset.ll;if(ll)$('nv').href='https://www.google.com/maps/dir/?api=1&destination='+ll+'&travelmode='+$('nm').value}
+function nvgo(){
+ if(!$('nv').dataset.ll)return false;setNav();
+ if(!confirm('Open Google Maps and turn the board Wi-Fi off for 45 minutes?\nPress BOOT on the board to bring it back. Alerts and fall countdowns switch it on by themselves.'))return false;
+ fetch('/ap/travel?min=45',{method:'POST'});return true}
 function norm(t){return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
 function fill(){
  var sel=$('rt'),old=sel.value,q=norm($('rs').value).split(' ').filter(w=>w);
@@ -87,6 +107,7 @@ function fill(){
  sel.innerHTML=h;sel.size=q.length?Math.min(m.length+1,7):1;
  if(old&&sel.querySelector('option[value="'+old+'"]'))sel.value=old;
  else if(q.length&&m.length)sel.value=m[0].id;
+ navSet();
  $('rc').textContent=R.length?(q.length?m.length+' of '+R.length+' routes':R.length+' routes'):'no routes on the board yet';
 }
 function show(i,v){$(i).style.display=v?'block':'none'}
