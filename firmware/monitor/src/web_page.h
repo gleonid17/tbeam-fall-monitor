@@ -28,6 +28,12 @@ canvas{width:100%;background:#151517;border:1px solid #444}
  <button class="main" onclick="brk(15)">15 min</button>
  <button class="main" onclick="brk(30)">30 min</button>
 </div>
+<div class="card" id="mvb" style="display:none">
+ <b>Take a break</b> (the stationary timer and the overdue clock pause)<br>
+ <button onclick="brk(5)">5 min</button>
+ <button onclick="brk(15)">15 min</button>
+ <button onclick="brk(30)">30 min</button>
+</div>
 <div class="card warn" id="brk" style="display:none">
  <b>On a break</b> <span id="bl"></span> s left<br><button class="main" onclick="post('/break/end')">End break</button>
 </div>
@@ -65,9 +71,19 @@ canvas{width:100%;background:#151517;border:1px solid #444}
 </div>
 
 <div class="card">
+ <b>Log</b> <small id="lg"></small><br>
+ <small>Mark the log while testing:</small><br>
+ <button onclick="mk('fall staged')">Staged fall</button>
+ <button onclick="mk('walking')">Walking</button>
+ <button onclick="mk('standing still')">Still</button>
+ <button onclick="mk('left route on purpose')">Left route</button>
+ <button onclick="mk('back on route')">Back</button><br>
+ <a href="/log.csv" download>Download log</a> | <a href="/events.csv" download>Download events</a><br>
+ <button onclick="if(confirm('Delete both logs?'))post('/log/clear')">Clear logs</button>
+</div>
+
+<div class="card">
  <b>Setup</b><br>
- <button onclick="post('/config?still=15&grace=10&fallstill=4&offroute=10&answer=30&cooldown=20')">Demo timers</button>
- <button onclick="post('/config?still=120&grace=30&fallstill=5&offroute=30&answer=300&cooldown=60')">Field timers</button><br>
  <button onclick="if(confirm('Reset first-connection flag?'))post('/reset')">Reset</button>
  <div><small id="cfg"></small></div>
 </div>
@@ -77,6 +93,7 @@ var S=null,rid=-1,pts=null;
 function $(i){return document.getElementById(i)}
 function post(u){return fetch(u,{method:'POST'}).then(r=>r.text()).then(t=>{poll();return t})}
 function brk(m){post('/break?minutes='+m)}
+function mk(n){post('/mark?n='+encodeURIComponent(n))}
 function start(){post('/route/start?id='+$('rt').value+'&mode='+$('md').value)}
 function up(){var f=$('fl').files[0];if(!f){$('um').textContent='choose a file';return}
  var d=new FormData();d.append('f',f,f.name);
@@ -132,18 +149,20 @@ function poll(){
  fetch('/status').then(r=>r.json()).then(s=>{
   S=s;
   $('st').textContent=s.state+(s.fallcand?' (checking)':'');
-  var t='GPS: '+(s.fix?('fix, '+s.spd.toFixed(1)+' m/s'+(s.hdg>=0?(', heading '+s.hdg+'\u00b0'):'')):'no fix')+' | classifier p='+s.p.toFixed(2);
+  var t='GPS: '+(s.fix?('fix, '+s.spd.toFixed(1)+' m/s'+(s.hdg>=0?(', heading '+s.hdg+'\u00b0'):'')):'no fix')+' | classifier p='+s.p.toFixed(2)+' ('+s.inv+' us)';
   if(s.trip){t+='<br>Active '+fmt(s.elapsed)+(s.est?(' of about '+fmt(s.est)):'');
    if(s.total>0)t+='<br>Route '+s.route+': '+(s.along|0)+' / '+(s.total|0)+' m'+(s.dist>=0?(', '+(s.dist|0)+' m from line'):'')+(s.off?' <b>OFF ROUTE</b>':'')}
   if(s.falllast&&s.falllast!='none')t+='<br>Last fall flag: '+s.falllast;
   $('info').innerHTML='<small>'+t+'</small>';
   $('top').className='card'+(s.state=='STATIONARY'||s.state=='BREAK'?' warn':s.state=='OVERDUE'?' bad':'');
   show('stat',s.state=='STATIONARY');$('gl').textContent=s.grace;
+  show('mvb',s.state=='MOVING');
   show('brk',s.state=='BREAK');$('bl').textContent=s.break;
   show('fc',s.fallcd>0);$('fcl').textContent=s.fallcd;
   show('od',s.state=='OVERDUE');$('ol').textContent=s.od;
   if(s.alert){show('al',1);$('al').innerHTML='<b>Last alert #'+s.alert.id+':</b> '+s.alert.text}else show('al',0);
   if(JSON.stringify(s.routes)!=RK){RK=JSON.stringify(s.routes);R=s.routes;fill()}
+  $('lg').textContent='('+s.logkb+' KB)';
   $('cfg').textContent='timers: still '+s.cfg.still+' s, grace '+s.cfg.grace+' s, corridor '+s.cfg.corridor+' m, Wi-Fi '+s.ap;
   if(s.trip&&s.rid!=rid){rid=s.rid;pts=null;if(rid>0)fetch('/route/points?id='+rid).then(r=>r.json()).then(j=>{pts=j.p;draw()})}
   if(!s.trip&&rid!=-1){rid=-1;pts=null}

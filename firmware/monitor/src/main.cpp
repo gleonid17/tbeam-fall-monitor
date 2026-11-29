@@ -6,6 +6,7 @@
 //
 // The decision logic is in src/core (tested on a PC, see tests/run_tests.sh). This file is the hardware glue.
 #include <Arduino.h>
+#include <stdarg.h>
 #include <WiFi.h>
 #include <WebServer.h>
 #include <LittleFS.h>
@@ -68,6 +69,53 @@ static std::vector<uint8_t> upBuf;
 static String upResult = "{\"ok\":false,\"err\":\"no file\"}";
 
 static uint32_t nowS() { return millis() / 1000; }
+
+// ---------------- logging to flash (and serial) ----------------
+// /log.csv: one row per second (features, probability, timing, GPS). /events.csv: what happened and marks from the page.
+// Both are downloaded from the page. Logging stops at LOG_MAX bytes so the route and trip files always have room.
+static File logF, evF;
+static size_t logBytes = 0;
+static const size_t LOG_MAX = 3000000;
+static volatile uint32_t lastSampleUs = 0;      // micros() when the newest IMU sample was stored
+static uint32_t invokeUs = 0, ageUs = 0;        // classifier call time; newest sample -> probability ready
+
+static void gpsClock(char *b, size_t n)
+{
+    if (gps.time.isValid()) snprintf(b, n, "%02d:%02d:%02d", gps.time.hour(), gps.time.minute(), gps.time.second());
+    else snprintf(b, n, "--:--:--");
+}
+
+static void logOpen()
+{
+    logF = LittleFS.open("/log.csv", "a");
+    if (logF) {
+        logBytes = logF.size();
+        if (logBytes == 0) {
+            String h = "t_s,gps_utc,state,p,invoke_us,age_us";
+            for (int i = 0; i < fallfeat::NFEAT; i++) h += ",f" + String(i);
+            h += ",fix,sats,lat,lon,speed_mps,dist_m,along_m,fall_countdown";
+            logF.println(h);
+            logBytes = logF.size();
+        }
+    }
+    evF = LittleFS.open("/events.csv", "a");
+    if (evF && evF.size() == 0) evF.println("t_s,gps_utc,event");
+}
+
+static void logEvent(const char *fmt, ...)
+{
+    char msg[120], clk[12];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(msg, sizeof msg, fmt, ap);
+    va_end(ap);
+    gpsClock(clk, sizeof clk);
+    Serial.printf("event: %s\n", msg);
+    if (evF) {
+        evF.printf("%lu,%s,%s\n", (unsigned long)nowS(), clk, msg);
+        evF.flush();
+    }
+}
 
 // ---------------- persistence ----------------
 static void loadTrips()
@@ -160,6 +208,7 @@ static void startTrip(int id, uint8_t mode)
         est = estimateDuration(mode, route.total_m, route.gain_m, trips, cfg.min_trips);
     }
     safety.startTrip(nowS(), mode, est, route.loaded() ? route.total_m : 0, route.loaded() ? route.gain_m : 0);
+    logEvent("trip start route %d mode %u estimate %lu s", activeRouteId, (unsigned)mode, (unsigned long)est);
     apTravelUntil = 0;
     saveCheckpoint();
 }
@@ -167,7 +216,9 @@ static void startTrip(int id, uint8_t mode)
 static void stopTrip()
 {
     Trip t;
-    if (safety.stopTrip(t)) appendTrip(t);
+    bool stored = safety.stopTrip(t);
+    if (stored) appendTrip(t);
+    logEvent("trip stop, stored as a completed trip: %s", stored ? "yes" : "no");
     LittleFS.remove("/trip_active.txt");
     activeRouteId = 0;
 }
@@ -193,6 +244,17 @@ static void stopAP()
 }
 
 // ---------------- web handlers ----------------
+static void sendLogFile(const char *path, File &w)
+{
+    if (w) w.flush();
+    File r = LittleFS.open(path, "r");
+    if (!r) { server.send(404, "text/plain", "no log"); return; }
+    server.sendHeader("Content-Disposition", String("attachment; filename=") + (path + 1));
+    server.sendHeader("Cache-Control", "no-store");
+    server.streamFile(r, "text/csv");
+    r.close();
+}
+
 static void sendJson(const String &s)
 {
     server.sendHeader("Cache-Control", "no-store");
@@ -252,6 +314,7 @@ static void handleStatus()
     s += ",\"ap\":\""; s += cfg.ap_always_on ? "always on" : "by rules"; s += "\"";
     s += ",\"travel\":" + String(apTravelUntil > now ? apTravelUntil - now : 0);
     s += ",\"hdg\":" + String(lastHeading, 0);
+    s += ",\"inv\":" + String(invokeUs) + ",\"logkb\":" + String((unsigned long)(logBytes / 1024));
     s += ",\"cfg\":{\"still\":" + String(cfg.still_after_s) + ",\"grace\":" + String(cfg.grace_s) + ",\"corridor\":" + String(cfg.corridor_m, 0) + "}";
     Alert a;
     if (alerts.latest(a) && a.type != A_OVERDUE_PROMPT) {
@@ -377,17 +440,21 @@ static void setupServer()
         resetDone = true;
         sendJson("{\"ok\":true}");
     });
-    server.on("/config", []() {
-        if (server.hasArg("still")) cfg.still_after_s = server.arg("still").toInt();
-        if (server.hasArg("grace")) cfg.grace_s = server.arg("grace").toInt();
-        if (server.hasArg("fallstill")) cfg.fall_still_s = server.arg("fallstill").toInt();
-        if (server.hasArg("offroute")) cfg.offroute_s = server.arg("offroute").toInt();
-        if (server.hasArg("answer")) cfg.overdue_answer_s = server.arg("answer").toInt();
-        if (server.hasArg("cooldown")) cfg.alert_cooldown_s = server.arg("cooldown").toInt();
-        if (server.hasArg("corridor")) cfg.corridor_m = server.arg("corridor").toFloat();
-        if (server.hasArg("fallcd")) cfg.fall_countdown_s = server.arg("fallcd").toInt();
-        if (server.hasArg("thr")) cfg.prob_threshold = server.arg("thr").toFloat();
-        if (server.hasArg("ap")) cfg.ap_always_on = server.arg("ap") != "field";
+    server.on("/log.csv", []() { sendLogFile("/log.csv", logF); });
+    server.on("/events.csv", []() { sendLogFile("/events.csv", evF); });
+    server.on("/log/clear", []() {
+        if (logF) logF.close();
+        if (evF) evF.close();
+        LittleFS.remove("/log.csv");
+        LittleFS.remove("/events.csv");
+        logOpen();
+        logEvent("logs cleared");
+        sendJson("{\"ok\":true}");
+    });
+    server.on("/mark", []() {
+        String n = server.arg("n");
+        n.replace(",", " ");
+        logEvent("MARK %s", n.substring(0, 40).c_str());
         sendJson("{\"ok\":true}");
     });
     server.onNotFound([]() { server.send(404, "text/plain", "not found"); });
@@ -515,12 +582,33 @@ static void drawDisplay()
 // ---------------- once-a-second logic (core 0) ----------------
 static int16_t WA[fallfeat::WIN][3], WG[fallfeat::WIN][3];
 
+// one CSV row per second: also printed on the serial port, so a PC can capture it while the board is on USB
+static void logRow(uint32_t now, const float *f, float p, bool fix)
+{
+    char clk[12], b[400];
+    gpsClock(clk, sizeof clk);
+    int n = snprintf(b, sizeof b, "%lu,%s,%s,%.4f,%lu,%lu", (unsigned long)now, clk, stateName(safety.state()), p,
+                     (unsigned long)invokeUs, (unsigned long)ageUs);
+    for (int i = 0; i < fallfeat::NFEAT; i++) n += snprintf(b + n, sizeof b - n, ",%.5f", f[i]);
+    n += snprintf(b + n, sizeof b - n, ",%d,%d,%.6f,%.6f,%.1f,%.0f,%.0f,%d\n", fix ? 1 : 0,
+                  gps.satellites.isValid() ? (int)gps.satellites.value() : 0, fix ? gps.location.lat() : 0.0, fix ? gps.location.lng() : 0.0,
+                  gps.speed.isValid() ? gps.speed.mps() : 0.0, lastDist, lastAlong, fallCountdown ? 1 : 0);
+    Serial.print(b);
+    if (logF && logBytes < LOG_MAX) {
+        logF.print(b);
+        logBytes += n;
+        static uint32_t lastFlush = 0;
+        if (now - lastFlush >= 2) { lastFlush = now; logF.flush(); }
+    }
+}
+
 static void onSecond()
 {
     uint32_t now = nowS();
     uint32_t w = wr;
     bool quiet = true, stillForFall = false;
     float p = 0;
+    float f[fallfeat::NFEAT] = {0};
 
     if (imuOk && w >= (uint32_t)fallfeat::WIN) {
         for (int i = 0; i < fallfeat::WIN; i++) {
@@ -542,9 +630,11 @@ static void onSecond()
         quiet = sd < 0.04f && gmean < 8.0f;
         stillForFall = sd < 0.08f && gmean < 20.0f;
 
-        float f[fallfeat::NFEAT];
         fallfeat::compute(WA, WG, accScale, gyrScale, f);
+        uint32_t t0 = micros();
         p = classify(f);
+        invokeUs = micros() - t0;
+        ageUs = micros() - lastSampleUs;
     }
     lastProb = p;
     bool fix = gps.location.isValid() && gps.location.age() < 3000;
@@ -558,6 +648,7 @@ static void onSecond()
         bootCancel = false;
         fallLast = "countdown";
         Serial.println("fall: flag confirmed, countdown started");
+        logEvent("fall flag confirmed, countdown started, p=%.2f", p);
     }
     bool fall = false;   // true only when the countdown ends uncancelled: that is what sends the alert
     if (fallCountdown) {
@@ -568,13 +659,16 @@ static void onSecond()
         if (bootCancel) {
             fallCountdown = false; fallLast = "cancelled by user";
             Serial.println("fall: cancelled by user");
+            logEvent("fall countdown cancelled by user");
         } else if (fallMoveS >= cfg.fall_move_s) {
             fallCountdown = false; fallLast = "dropped, moving on route";
             Serial.println("fall: dropped, user is moving along the route");
+            logEvent("fall flag dropped, user moving along the route");
         } else if (now - fallCountStart >= cfg.fall_countdown_s) {
             fallCountdown = false; fall = true; fallLast = "alert sent";
             fallShownUntil = now + 15;
             Serial.println("fall: countdown ended, alert sent");
+            logEvent("fall countdown ended, alert sent");
         }
         bootCancel = false;
     }
@@ -596,6 +690,23 @@ static void onSecond()
         }
     }
     safety.tick(now, in);
+
+    // events for the log: classifier candidates, state changes, off-route, alerts
+    static bool prevCand = false, prevOff = false;
+    static State prevSt = State::IDLE;
+    static uint32_t prevAlertId = 0;
+    if (fallDet.candidate() && !prevCand) logEvent("classifier above threshold, p=%.2f", p);
+    prevCand = fallDet.candidate();
+    if (safety.state() != prevSt) { logEvent("state %s -> %s", stateName(prevSt), stateName(safety.state())); prevSt = safety.state(); }
+    if (safety.offRoute() != prevOff) { logEvent("%s", safety.offRoute() ? "off route" : "back on route"); prevOff = safety.offRoute(); }
+    Alert la;
+    if (alerts.latest(la) && la.id != prevAlertId) {
+        prevAlertId = la.id;
+        char at[160];
+        AlertManager::text(la, at, sizeof at);
+        logEvent("alert #%lu: %s", (unsigned long)la.id, at);
+    }
+    logRow(now, f, p, fix);
 
     static uint32_t lastCk = 0;
     if (safety.tripActive() && now - lastCk >= 60) { lastCk = now; saveCheckpoint(); }
@@ -644,6 +755,8 @@ void setup()
     firstConnection = prefs.getBool("conn", false);
     loadTrips();
     closeUnfinishedTrip();
+    logOpen();
+    logEvent("boot");
 
     pinMode(BUTTON_PIN, INPUT_PULLUP);
     pinMode(SPI_CS, OUTPUT);
@@ -678,6 +791,7 @@ void loop()
             uint32_t i = wr & (RING - 1);
             memcpy(RA[i], a, sizeof a);
             memcpy(RG[i], g, sizeof g);
+            lastSampleUs = t;
             wr = wr + 1;
         }
     }
